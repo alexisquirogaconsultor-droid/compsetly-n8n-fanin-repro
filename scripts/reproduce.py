@@ -7,6 +7,7 @@ import hashlib
 import json
 import os
 import re
+import tempfile
 import shutil
 import subprocess
 import sys
@@ -20,9 +21,19 @@ parser.add_argument('--output',required=True)
 parser.add_argument('--model',required=True)
 parser.add_argument('--patch-only',action='store_true')
 args=parser.parse_args()
-STAMP=dt.datetime.now(dt.timezone.utc).strftime('%Y%m%dT%H%M%S')
-OUT=Path(args.output).resolve()/('native-'+STAMP)
-OUT.mkdir(parents=True,exist_ok=True)
+def create_private_run_dir(raw_output):
+    """Create an unpredictable, private run directory atomically.
+
+    tempfile.mkdtemp() uses exclusive creation and restrictive permissions, so
+    another local user cannot pre-create a predictable directory or plant
+    symlinked artifact names before the harness writes its receipts.
+    """
+    output_root=Path(raw_output).expanduser().resolve(strict=True)
+    if not output_root.is_dir():
+        raise NotADirectoryError(f'Output parent is not a directory: {output_root}')
+    return Path(tempfile.mkdtemp(prefix='native-',dir=output_root))
+
+OUT=create_private_run_dir(args.output)
 PRIVATE=OUT/'private-logs'
 PRIVATE.mkdir()
 CALLS={}
